@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Map Geocoding</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .test-container { margin-bottom: 30px; }
+        .map { width: 100%; height: 300px; border: 1px solid #ccc; margin-top: 10px; }
+        button { padding: 10px 15px; margin: 5px; background: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .status { margin-top: 10px; padding: 10px; background: #f8f9fa; border: 1px solid #dee2e6; }
+    </style>
+</head>
+<body>
+    <h1>Cardiff Location Geocoding Test</h1>
+    
+    <div class="test-container">
+        <h3>Test 1: Heol Penybryn, Tongwynlais, Cardiff CF83 1NG Wales</h3>
+        <button onclick="testLocation1()">Test Location 1</button>
+        <div id="map1" class="map"></div>
+        <div id="status1" class="status">Click button to test geocoding</div>
+    </div>
+    
+    <div class="test-container">
+        <h3>Test 2: Cefn Mably, Cardiff CF3 6LP Wales</h3>
+        <button onclick="testLocation2()">Test Location 2</button>
+        <div id="map2" class="map"></div>
+        <div id="status2" class="status">Click button to test geocoding</div>
+    </div>
+
+    <script>
+        // Geocoding function using Nominatim (OpenStreetMap)
+        async function geocodeAddress(address) {
+            try {
+                // First try: exact address with Cardiff context
+                let searchAddress = `${address}, Cardiff, Wales, UK`;
+                let url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchAddress)}&limit=1`;
+                
+                let response = await fetch(url);
+                let data = await response.json();
+                
+                // If no results, try extracting area/suburb and searching for that
+                if (!data || data.length === 0) {
+                    // Extract suburb/area from address (text after commas)
+                    const parts = address.split(',').map(part => part.trim());
+                    if (parts.length > 1) {
+                        // Try searching for the area/suburb
+                        const area = parts[1] || parts[0];
+                        searchAddress = `${area}, Cardiff, Wales`;
+                        url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchAddress)}&limit=1`;
+                        
+                        response = await fetch(url);
+                        data = await response.json();
+                    }
+                }
+                
+                // If still no results, try just Cardiff postcode area
+                if (!data || data.length === 0) {
+                    // Extract postcode if present
+                    const postcodeMatch = address.match(/CF\d+\s?\w*/i);
+                    if (postcodeMatch) {
+                        searchAddress = `${postcodeMatch[0]}, Cardiff, Wales`;
+                        url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchAddress)}&limit=1`;
+                        
+                        response = await fetch(url);
+                        data = await response.json();
+                    }
+                }
+                
+                if (data && data.length > 0) {
+                    const result = data[0];
+                    console.log(`Geocoded "${address}" to:`, result.display_name);
+                    return {
+                        latitude: parseFloat(result.lat),
+                        longitude: parseFloat(result.lon),
+                        display_name: result.display_name
+                    };
+                }
+                
+                console.warn(`Could not geocode address: ${address}`);
+                return null;
+            } catch (error) {
+                console.error('Geocoding error:', error);
+                return null;
+            }
+        }
+
+        async function testLocation1() {
+            const address = "Heol Penybryn, Tongwynlais, Cardiff CF83 1NG Wales";
+            const statusEl = document.getElementById('status1');
+            statusEl.innerHTML = "Geocoding address...";
+            
+            const coords = await geocodeAddress(address);
+            if (coords) {
+                statusEl.innerHTML = `✅ Found: ${coords.display_name}<br>Coordinates: ${coords.latitude}, ${coords.longitude}`;
+                createMap('map1', coords.latitude, coords.longitude, address);
+            } else {
+                statusEl.innerHTML = "❌ Could not geocode this address";
+            }
+        }
+
+        async function testLocation2() {
+            const address = "Cefn Mably, Cardiff CF3 6LP Wales";
+            const statusEl = document.getElementById('status2');
+            statusEl.innerHTML = "Geocoding address...";
+            
+            const coords = await geocodeAddress(address);
+            if (coords) {
+                statusEl.innerHTML = `✅ Found: ${coords.display_name}<br>Coordinates: ${coords.latitude}, ${coords.longitude}`;
+                createMap('map2', coords.latitude, coords.longitude, address);
+            } else {
+                statusEl.innerHTML = "❌ Could not geocode this address";
+            }
+        }
+
+        function createMap(mapId, lat, lng, title) {
+            // Remove existing map if any
+            const mapContainer = document.getElementById(mapId);
+            mapContainer.innerHTML = '';
+            
+            // Create new map
+            const map = L.map(mapId).setView([lat, lng], 15);
+            
+            // Add tile layer
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+            
+            // Add marker
+            L.marker([lat, lng])
+                .addTo(map)
+                .bindPopup(`<b>${title}</b><br>Lat: ${lat}<br>Lng: ${lng}`)
+                .openPopup();
+        }
+    </script>
+</body>
+</html>

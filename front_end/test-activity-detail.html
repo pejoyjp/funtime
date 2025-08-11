@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test ActivityDetail Map Integration</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .activity-detail { max-width: 800px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px; }
+        .location-section { margin: 20px 0; padding: 20px; background: #f8f9fa; border-radius: 8px; }
+        .map-section { margin-top: 16px; }
+        .map-container { border: 1px solid #e5e6eb; border-radius: 12px; overflow: hidden; background: white; }
+        .map-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; background: #f7f8fa; border-bottom: 1px solid #e5e6eb; }
+        .map-header h3 { margin: 0; font-size: 16px; font-weight: 600; color: #1d2129; }
+        .map-wrapper { position: relative; height: 300px; }
+        .map-element { width: 100%; height: 100%; }
+        .map-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #86909c; }
+        .map-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #86909c; text-align: center; padding: 20px; }
+        .test-controls { margin: 20px 0; padding: 15px; background: #e7f3ff; border-radius: 8px; }
+        button { padding: 8px 16px; margin: 5px; background: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px; }
+        button:hover { background: #0056b3; }
+        .activity-info { background: #fff; padding: 15px; margin: 10px 0; border: 1px solid #ddd; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <div class="activity-detail">
+        <h1>ActivityDetail Map Integration Test</h1>
+        
+        <div class="test-controls">
+            <h3>Test Scenarios:</h3>
+            <button onclick="testWithCoordinates()">Test: Activity with Coordinates</button>
+            <button onclick="testWithAddressOnly()">Test: Activity with Address Only</button>
+            <button onclick="testWithBothCoordinatesAndAddress()">Test: Both Coordinates and Address</button>
+        </div>
+        
+        <div id="activity-info" class="activity-info">
+            <h2 id="activity-title">Select a test scenario above</h2>
+            <p id="activity-location"></p>
+            <p id="activity-coordinates"></p>
+        </div>
+        
+        <div class="location-section">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
+                <span style="font-size: 20px;">📍</span>
+                <h3 style="margin: 0;">Location</h3>
+            </div>
+            <p id="location-text" style="color: #4e5969; margin: 0;"></p>
+            
+            <div id="map-section" class="map-section" style="display: none;">
+                <div class="map-container">
+                    <div class="map-header">
+                        <h3 id="map-title">Location</h3>
+                    </div>
+                    <div class="map-wrapper">
+                        <div id="map-loading" class="map-loading" style="display: none;">
+                            <div style="width: 32px; height: 32px; border: 3px solid #f3f3f3; border-top: 3px solid #3498db; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+                            <p>Loading map...</p>
+                        </div>
+                        <div id="map-placeholder" class="map-placeholder">
+                            <span style="font-size: 48px;">📍</span>
+                            <p>Searching for location...</p>
+                            <p id="placeholder-text" style="font-size: 12px; color: #86909c; margin-top: 8px;">
+                                Trying to find coordinates for this address
+                            </p>
+                        </div>
+                        <div id="map-element" class="map-element" style="display: none;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentMap = null;
+        
+        // Add CSS animation for loading spinner
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes spin {
+                0% { transform: rotate(0deg); }
+                100% { transform: rotate(360deg); }
+            }
+        `;
+        document.head.appendChild(style);
+
+        const activities = {
+            withCoordinates: {
+                title: "Mountain View Ranch",
+                location: "Heol Penybryn, Tongwynlais, Cardiff CF83 1NG Wales",
+                latitude: 51.5317,
+                longitude: -3.2518
+            },
+            addressOnly: {
+                title: "Cefn Mably Farm Park",
+                location: "Cefn Mably, Cardiff CF3 6LP Wales",
+                latitude: null,
+                longitude: null
+            },
+            both: {
+                title: "Cardiff City Stadium",
+                location: "Leckwith Road, Cardiff CF11 8AZ Wales",
+                latitude: 51.4692,
+                longitude: -3.2031
+            }
+        };
+
+        function updateActivityInfo(activity) {
+            document.getElementById('activity-title').textContent = activity.title;
+            document.getElementById('activity-location').textContent = `📍 ${activity.location}`;
+            
+            const coordsText = activity.latitude && activity.longitude 
+                ? `🗺️ Coordinates: ${activity.latitude}, ${activity.longitude}`
+                : '🗺️ No coordinates available';
+            document.getElementById('activity-coordinates').textContent = coordsText;
+            
+            document.getElementById('location-text').textContent = activity.location;
+            document.getElementById('map-title').textContent = activity.title;
+        }
+
+        function showMapSection() {
+            document.getElementById('map-section').style.display = 'block';
+        }
+
+        function showLoading() {
+            document.getElementById('map-loading').style.display = 'flex';
+            document.getElementById('map-placeholder').style.display = 'none';
+            document.getElementById('map-element').style.display = 'none';
+        }
+
+        function showPlaceholder(message) {
+            document.getElementById('map-loading').style.display = 'none';
+            document.getElementById('map-placeholder').style.display = 'flex';
+            document.getElementById('map-element').style.display = 'none';
+            document.getElementById('placeholder-text').textContent = message;
+        }
+
+        function showMap() {
+            document.getElementById('map-loading').style.display = 'none';
+            document.getElementById('map-placeholder').style.display = 'none';
+            document.getElementById('map-element').style.display = 'block';
+        }
+
+        async function initializeMap(activity) {
+            showMapSection();
+            showLoading();
+            
+            // Simulate loading delay
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            let lat, lng;
+            
+            if (activity.latitude && activity.longitude) {
+                lat = activity.latitude;
+                lng = activity.longitude;
+                console.log(`Using provided coordinates: ${lat}, ${lng}`);
+            } else {
+                // Simulate geocoding
+                showPlaceholder(`Geocoding address: ${activity.location}`);
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                
+                // For demo, use a fallback location
+                lat = 51.4816; // Cardiff center
+                lng = -3.1791;
+                console.log(`Geocoded to: ${lat}, ${lng}`);
+            }
+            
+            showMap();
+            
+            // Clear existing map
+            if (currentMap) {
+                currentMap.remove();
+            }
+            
+            // Create new map
+            currentMap = L.map('map-element').setView([lat, lng], 15);
+            
+            // Add tile layer
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(currentMap);
+            
+            // Add marker
+            const marker = L.marker([lat, lng]).addTo(currentMap);
+            
+            const popupContent = `
+                <div style="text-align: center;">
+                    <h4 style="margin: 0 0 8px 0;">${activity.title}</h4>
+                    <p style="margin: 4px 0; font-size: 12px;">${activity.location}</p>
+                    ${!activity.latitude ? '<p style="margin: 4px 0; font-size: 11px; color: #666;">📍 Location found via geocoding</p>' : ''}
+                </div>
+            `;
+            
+            marker.bindPopup(popupContent).openPopup();
+        }
+
+        function testWithCoordinates() {
+            updateActivityInfo(activities.withCoordinates);
+            initializeMap(activities.withCoordinates);
+        }
+
+        function testWithAddressOnly() {
+            updateActivityInfo(activities.addressOnly);
+            initializeMap(activities.addressOnly);
+        }
+
+        function testWithBothCoordinatesAndAddress() {
+            updateActivityInfo(activities.both);
+            initializeMap(activities.both);
+        }
+    </script>
+</body>
+</html>
